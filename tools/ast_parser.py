@@ -167,6 +167,12 @@ def _parse_structural_source(source: str, language: str, path: str | None) -> Pa
             root.children.append(
                 NodeRecord(kind=kind, name=name, line=line_number, end_line=line_number, metadata=metadata)
             )
+        if language in {"c", "cpp"}:
+            function_name = _extract_c_like_function_name(line)
+            if function_name is not None:
+                root.children.append(
+                    NodeRecord(kind="function", name=function_name, line=line_number, end_line=line_number)
+                )
     root.children.sort(key=lambda node: (node.line or 0, node.kind, node.name or ""))
     return ParseResult(language=language, path=path, root=root)
 
@@ -177,12 +183,6 @@ def _language_patterns(language: str) -> list[tuple[str, re.Pattern[str]]]:
         ("namespace", re.compile(r"^\s*namespace\s+(?P<name>[A-Za-z_]\w*)")),
         ("class", re.compile(r"^\s*(?:template\s*<[^>]+>\s*)?(?:class|struct)\s+(?P<name>[A-Za-z_]\w*)")),
         ("enum", re.compile(r"^\s*enum(?:\s+class)?\s+(?P<name>[A-Za-z_]\w*)")),
-        (
-            "function",
-            re.compile(
-                r"^\s*(?:template\s*<[^>]+>\s*)?(?:[A-Za-z_:~][\w:<>*&\s]*\s+)+(?P<name>[A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?(?:\{.*|;)?\s*$"
-            ),
-        ),
     ]
     if language in {"c", "cpp"}:
         return c_like_patterns
@@ -205,6 +205,34 @@ def _language_patterns(language: str) -> list[tuple[str, re.Pattern[str]]]:
             ("function", re.compile(r"^\s*func\s+(?:\([^)]*\)\s*)?(?P<name>[A-Za-z_]\w*)\s*\(")),
         ]
     return []
+
+
+def _extract_c_like_function_name(line: str) -> str | None:
+    stripped = line.strip()
+    if not stripped or stripped.startswith(("#", "//", "/*", "*")):
+        return None
+    if "(" not in stripped or ")" not in stripped:
+        return None
+    if stripped.endswith("="):
+        return None
+    forbidden_prefixes = ("if", "for", "while", "switch", "catch", "return")
+    if any(stripped.startswith(f"{prefix} ") or stripped.startswith(f"{prefix}(") for prefix in forbidden_prefixes):
+        return None
+    parameter_section = stripped[stripped.find("(") + 1 : stripped.rfind(")")]
+    if any(token in parameter_section for token in ("[", "]", "{", "}")):
+        return None
+    head = stripped.split("(", 1)[0].rstrip()
+    if not head or head.endswith(("=", ",")):
+        return None
+    if "::" not in head and " " not in head:
+        return None
+    tokens = re.findall(r"[A-Za-z_~]\w*", head)
+    if len(tokens) < 2:
+        return None
+    candidate = tokens[-1]
+    if candidate in {"if", "for", "while", "switch", "catch", "return"}:
+        return None
+    return candidate
 
 
 def main() -> int:
