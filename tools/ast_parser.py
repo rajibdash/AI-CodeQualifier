@@ -158,11 +158,12 @@ def _parse_structural_source(source: str, language: str, path: str | None) -> Pa
             match = pattern.search(line)
             if not match:
                 continue
-            name = match.groupdict().get("name")
+            group_dict = match.groupdict()
+            name = group_dict.get("name") or group_dict.get("name2")
             metadata = {
                 key: value
-                for key, value in match.groupdict().items()
-                if key != "name" and value is not None
+                for key, value in group_dict.items()
+                if key not in {"name", "name2"} and value is not None
             }
             root.children.append(
                 NodeRecord(kind=kind, name=name, line=line_number, end_line=line_number, metadata=metadata)

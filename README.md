@@ -1,6 +1,18 @@
 # AI-CodeQualifier
 CodeQualifier Multi-Agent System with MLOps to guard code commits before expert review, with comprehensive support for modern C++ guidelines and industry-standard code review methodologies.
 
+## Current Implementation Status
+
+This repository currently contains a runnable Python MVP for local code qualification:
+
+- `tools/ast_parser.py` parses Python via stdlib `ast` and extracts structural nodes for C/C++, JavaScript, TypeScript, and Go.
+- `tools/cpp_static_analyzer.py`, `tools/memory_safety_checker.py`, and `tools/concurrency_tracer.py` provide heuristic C/C++ review signals without requiring Clang or Valgrind.
+- `tools/dynamic_tracer.py` traces Python entry points with the stdlib `trace` module.
+- `mlops/trace_logger.py`, `mlops/metrics_evaluator.py`, and `mlops/cpp_metrics_collector.py` provide local trace logging and report aggregation.
+- Tests currently live under `tests/unit_tests/` and run with `python -m unittest discover -s tests -v`.
+
+The Kiro-specific agents, steering files, and CI workflow shown later in this document remain design targets and are not yet committed in this branch.
+
 # CodeQualifier Platform Architecture (Kiro-CLI Native Design)
 * This document details the system design for **CodeQualifier**, an automated code-integrity platform operating on top of the **Kiro CLI 2.0 Agentic Framework**. 
 * It establishes a specialized multi-agent mesh linked together by deterministic tool hooks and structured MLOps validation loops.
@@ -8,7 +20,33 @@ CodeQualifier Multi-Agent System with MLOps to guard code commits before expert 
 
 ---
 
-## 1. System Repository Structure
+## 1. Repository Structure
+
+### Current branch layout
+
+```text
+AI-CodeQualifier/
+├── tools/
+│   ├── ast_parser.py
+│   ├── cpp_static_analyzer.py
+│   ├── memory_safety_checker.py
+│   ├── concurrency_tracer.py
+│   └── dynamic_tracer.py
+├── mlops/
+│   ├── metrics_evaluator.py
+│   ├── trace_logger.py
+│   ├── cpp_metrics_collector.py
+│   └── train_dataset_schema.json
+├── tests/
+│   ├── unit_tests/
+│   ├── integration_tests/
+│   └── cpp_test_fixtures/
+├── requirements.txt
+├── setup.sh
+└── README.md
+```
+
+### Target architecture
 
 The CodeQualifier ecosystem separates configurations, prompt-steering modules, validation scripts, and automated evaluation trackers into a clean, scannable layout:
 
@@ -713,7 +751,7 @@ jobs:
             --non-interactive "Identify coverage gaps and suggest test improvements"
 
       - name: Generate Report
-        run: python3 mlops/metrics_evaluator.py --output-format markdown
+        run: python3 mlops/metrics_evaluator.py codequalifier-report.json trace-log.jsonl --output-format markdown
 
       - name: Post Results to PR
         if: github.event_name == 'pull_request'
@@ -735,9 +773,9 @@ jobs:
 
 ### Prerequisites
 - Python 3.9+
-- C++ compiler (GCC 11+ or Clang 14+)
-- Kiro CLI 2.0+
-- Docker (optional, for isolated analysis)
+- C++ compiler (optional, only if you want to inspect real C/C++ sources locally)
+- Kiro CLI 2.0+ (not required for the current MVP in this branch)
+- Docker (optional, for future isolated analysis flows)
 
 ### Installation
 
@@ -749,18 +787,24 @@ cd AI-CodeQualifier
 # Run setup script
 ./setup.sh
 
-# Install dependencies
-pip3 install -r requirements.txt
+# Activate the virtual environment created by setup.sh
+source .venv/bin/activate
 
-# Validate Kiro agents
-kiro-cli agent validate .kiro/agents/*.json
+# Run the current test suite
+python -m unittest discover -s tests -v
 
-# Test with sample C++ code
-kiro-cli chat --agent codequalifier-cpp-safety-agent \
-  --file-input samples/sample.cpp
+# Parse a sample C++ fixture
+python tools/ast_parser.py tests/cpp_test_fixtures/sample.cpp --pretty
+
+# Run heuristic C++ review checks
+python tools/cpp_static_analyzer.py tests/cpp_test_fixtures/sample.cpp --pretty
+python tools/memory_safety_checker.py tests/cpp_test_fixtures/sample.cpp --pretty
+python tools/concurrency_tracer.py tests/cpp_test_fixtures/sample.cpp --pretty
 ```
 
 ### Configuration
+
+The current MVP does not require `.kiro-config.yaml`. The following example remains a future integration target once `.kiro/` manifests and runtime wiring are added:
 
 **Create `.kiro-config.yaml` in your repository:**
 ```yaml
@@ -779,18 +823,19 @@ codequalifier:
 
 ### Local Usage
 
-**Interactive Mode:**
+**Current MVP commands:**
 ```bash
-# Analyze specific file with C++ safety agent
-kiro-cli chat --agent codequalifier-cpp-safety-agent
+# Parse a Python file
+python tools/ast_parser.py tools/ast_parser.py --pretty
 
-# In the chat:
-> @analyze-memory src/core/buffer.cpp
-> @check-threads src/networking/server.cpp
-> @suggest-fixes
+# Aggregate local analyzer output
+python mlops/metrics_evaluator.py report.json trace.jsonl --output-format markdown
+
+# Trace a Python script
+python tools/dynamic_tracer.py tools/ast_parser.py -- --help
 ```
 
-**Non-Interactive Mode:**
+**Future Kiro-oriented workflow (not yet available in this branch):**
 ```bash
 # Full PR analysis
 kiro-cli chat --agent codequalifier-logic-agent \

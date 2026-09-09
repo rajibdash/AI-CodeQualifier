@@ -19,6 +19,7 @@ def evaluate_paths(paths: list[str | Path]) -> dict[str, Any]:
     tools: dict[str, int] = {}
     total_findings = 0
     processed_paths = 0
+    error_count = 0
 
     for path in paths:
         file_path = Path(path)
@@ -38,6 +39,7 @@ def evaluate_paths(paths: list[str | Path]) -> dict[str, Any]:
         payload = json.loads(file_path.read_text(encoding="utf-8"))
         reports = payload if isinstance(payload, list) else [payload]
         for report in reports:
+            error_count += _count_explicit_errors(report)
             for finding in report.get("findings", []):
                 severity = str(finding.get("severity", "info")).lower()
                 severity_counts[severity] = severity_counts.get(severity, 0) + 1
@@ -47,15 +49,37 @@ def evaluate_paths(paths: list[str | Path]) -> dict[str, Any]:
                     severity = str(issue.get("severity", "info")).lower()
                     severity_counts[severity] = severity_counts.get(severity, 0) + 1
                     total_findings += 1
-    passed = severity_counts["critical"] == 0 and severity_counts["high"] == 0 and status_counts.get("failed", 0) == 0
+    passed = (
+        processed_paths > 0
+        and error_count == 0
+        and severity_counts["critical"] == 0
+        and severity_counts["high"] == 0
+        and status_counts.get("failed", 0) == 0
+    )
     return {
         "input_count": processed_paths,
         "total_findings": total_findings,
         "severity_counts": severity_counts,
         "status_counts": status_counts,
         "tools": tools,
+        "error_count": error_count,
         "passed": passed,
     }
+
+
+def _count_explicit_errors(report: dict[str, Any]) -> int:
+    """Count hard errors reported by an analyzer payload."""
+
+    total = 0
+    errors = report.get("errors")
+    if isinstance(errors, list):
+        total += sum(1 for error in errors if error)
+    elif errors:
+        total += 1
+    status = str(report.get("status", "")).lower()
+    if status == "failed":
+        total += 1
+    return total
 
 
 def format_markdown(summary: dict[str, Any]) -> str:
@@ -69,6 +93,7 @@ def format_markdown(summary: dict[str, Any]) -> str:
             "# CodeQualifier Metrics",
             f"- Inputs processed: {summary['input_count']}",
             f"- Total findings: {summary['total_findings']}",
+            f"- Explicit errors: {summary['error_count']}",
             f"- Severities: {severity_parts}",
             f"- Statuses: {status_parts}",
             f"- Tools: {tool_parts}",

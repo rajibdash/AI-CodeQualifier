@@ -31,6 +31,16 @@ class AstParserTests(unittest.TestCase):
         self.assertIn("class", kinds)
         self.assertIn("function", kinds)
 
+    def test_parse_go_source_preserves_import_name(self) -> None:
+        result = parse_source(
+            'import "fmt"\nfunc main() {}\n',
+            language="go",
+        )
+        import_node = next(child for child in result.root.children if child.kind == "import")
+        function_node = next(child for child in result.root.children if child.kind == "function")
+        self.assertEqual(import_node.name, "fmt")
+        self.assertEqual(function_node.name, "main")
+
 
 if __name__ == "__main__":
     unittest.main()

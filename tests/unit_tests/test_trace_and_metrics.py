@@ -46,7 +46,24 @@ class TraceAndMetricsTests(unittest.TestCase):
             self.assertEqual(summary["input_count"], 2)
             self.assertEqual(summary["total_findings"], 2)
             self.assertEqual(summary["severity_counts"]["high"], 1)
+            self.assertEqual(summary["error_count"], 0)
             self.assertIn("Passed gate", format_markdown(summary))
+
+    def test_metrics_evaluator_fails_closed_for_empty_inputs(self) -> None:
+        summary = evaluate_paths([])
+        self.assertEqual(summary["input_count"], 0)
+        self.assertFalse(summary["passed"])
+
+    def test_metrics_evaluator_fails_for_explicit_report_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            report_path = Path(temp_dir) / "parse-report.json"
+            report_path.write_text(
+                json.dumps({"errors": ["invalid syntax"], "findings": []}),
+                encoding="utf-8",
+            )
+            summary = evaluate_paths([report_path])
+            self.assertEqual(summary["error_count"], 1)
+            self.assertFalse(summary["passed"])
 
     def test_dynamic_tracer_executes_python_script(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
