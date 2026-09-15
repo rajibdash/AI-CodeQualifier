@@ -1,0 +1,2 @@
+# This MVP intentionally uses the Python standard library only.
+# The file is kept so `pip install -r requirements.txt` remains a valid setup step.
