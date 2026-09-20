@@ -2,8 +2,8 @@
 CodeQualifier Multi-Agent System with MLOps to guard code commits before expert review, with comprehensive support for modern C++ guidelines and industry-standard code review methodologies.
 
 **NOTE**: Need to update the Agent CodeQualifuer with below taks as well, with score or value for gating while code in gerrit
-*  AI-Code Review: +1(Ok)
-*  AI-Code Health: -2, -1, +1, +2
+*  AI-Code Review: -1(Nok), +1(Ok)
+*  AI-Code Health: -2(Poor), -1(Bad), +1(Ok/good)
 *  AI-Signature: -1(Nok), +1(Ok)
 *  KPI Impact: -1(Yes), +1 (No)
 *  CR: +2 (Ok) 
