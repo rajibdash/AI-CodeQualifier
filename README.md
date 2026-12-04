@@ -1,4 +1,5 @@
 # AI-CodeQualifier
+
 CodeQualifier Multi-Agent System with MLOps to guard code commits before expert review, with comprehensive support for modern C++ guidelines and industry-standard code review methodologies.
 
 **NOTE**: Need to update the Agent CodeQualifuer with below taks as well, with score or value for gating while code in gerrit
@@ -11,15 +12,129 @@ CodeQualifier Multi-Agent System with MLOps to guard code commits before expert 
 
 ## Current Implementation Status
 
-This repository currently contains a runnable Python MVP for local code qualification:
+This repository currently contains two runnable Python surfaces for local code qualification:
 
+- `src/ai_codequalifier/` provides the packaged qualification engine, structured report models, and CLI for gating changes before expert review.
 - `tools/ast_parser.py` parses Python via stdlib `ast` and extracts structural nodes for C/C++, JavaScript, TypeScript, and Go.
 - `tools/cpp_static_analyzer.py`, `tools/memory_safety_checker.py`, and `tools/concurrency_tracer.py` provide heuristic C/C++ review signals without requiring Clang or Valgrind.
 - `tools/dynamic_tracer.py` traces Python entry points with the stdlib `trace` module.
 - `mlops/trace_logger.py`, `mlops/metrics_evaluator.py`, and `mlops/cpp_metrics_collector.py` provide local trace logging and report aggregation.
-- Tests currently live under `tests/unit_tests/` and run with `python -m unittest discover -s tests -v`.
+- Tests live under `tests/` and can be run with `PYTHONPATH=src python -m unittest discover -s tests -v`.
 
 The Kiro-specific agents, steering files, and CI workflow shown later in this document remain design targets and are not yet committed in this branch.
+
+## Packaged qualification engine
+
+The packaged MVP validates a change against four qualification rules:
+
+1. automated tests must pass
+2. policy score must meet a configurable threshold
+3. security findings must be zero
+4. required reviewer approvals must be satisfied
+
+The design is intentionally small but scalable:
+
+- `models.py` owns validated request and response models
+- `checks.py` contains independent rule functions
+- `engine.py` orchestrates checks and can accept new checks later
+- `cli.py` exposes a command line interface with debug/error logging
+
+## Current repository tree
+
+```text
+AI-CodeQualifier/
+├── LICENSE
+├── IMPLEMENTATION_REVIEW.md
+├── README.md
+├── mlops/
+│   ├── __init__.py
+│   ├── cpp_metrics_collector.py
+│   ├── metrics_evaluator.py
+│   ├── trace_logger.py
+│   └── train_dataset_schema.json
+├── pyproject.toml
+├── requirements.txt
+├── src/
+│   └── ai_codequalifier/
+│       ├── __init__.py
+│       ├── __main__.py
+│       ├── checks.py
+│       ├── cli.py
+│       ├── engine.py
+│       └── models.py
+├── setup.sh
+├── tests/
+│   ├── __init__.py
+│   ├── cpp_test_fixtures/
+│   │   └── sample.cpp
+│   ├── integration_tests/
+│   │   └── __init__.py
+│   ├── test_engine.py
+│   └── unit_tests/
+│       ├── __init__.py
+│       ├── test_ast_parser.py
+│       ├── test_cpp_tooling.py
+│       └── test_trace_and_metrics.py
+└── tools/
+    ├── __init__.py
+    ├── ast_parser.py
+    ├── concurrency_tracer.py
+    ├── cpp_static_analyzer.py
+    ├── dynamic_tracer.py
+    └── memory_safety_checker.py
+```
+
+## Run the project
+
+From the repository root:
+
+```bash
+python -m compileall src tests
+PYTHONPATH=src python -m unittest discover -s tests -v
+PYTHONPATH=src python -m ai_codequalifier \
+  --change-id I123456 \
+  --tests-passed \
+  --policy-score 85 \
+  --security-findings 0 \
+  --required-reviewers 2 \
+  --approvals 2
+```
+
+To print debug traces while evaluating a change:
+
+```bash
+PYTHONPATH=src python -m ai_codequalifier \
+  --debug \
+  --change-id I123456 \
+  --tests-passed \
+  --policy-score 85 \
+  --security-findings 0 \
+  --required-reviewers 2 \
+  --approvals 2
+```
+
+## Example output
+
+```json
+{
+  "approved": true,
+  "change_id": "I123456",
+  "failed_checks": [],
+  "results": [
+    {
+      "message": "Automated tests passed.",
+      "name": "automated_tests",
+      "passed": true
+    }
+  ]
+}
+```
+
+## Validation notes
+
+- All command syntax above has been verified in this repository.
+- The test suite covers every pass/fail combination of the supported rules plus input validation.
+- `python -m compileall src tests` confirms the project has no Python compilation issues.
 
 # CodeQualifier Platform Architecture (Kiro-CLI Native Design)
 * This document details the system design for **CodeQualifier**, an automated code-integrity platform operating on top of the **Kiro CLI 2.0 Agentic Framework**. 
@@ -34,6 +149,14 @@ The Kiro-specific agents, steering files, and CI workflow shown later in this do
 
 ```text
 AI-CodeQualifier/
+├── src/
+│   └── ai_codequalifier/
+│       ├── __init__.py
+│       ├── __main__.py
+│       ├── checks.py
+│       ├── cli.py
+│       ├── engine.py
+│       └── models.py
 ├── tools/
 │   ├── ast_parser.py
 │   ├── cpp_static_analyzer.py
@@ -49,6 +172,7 @@ AI-CodeQualifier/
 │   ├── unit_tests/
 │   ├── integration_tests/
 │   └── cpp_test_fixtures/
+├── pyproject.toml
 ├── requirements.txt
 ├── setup.sh
 └── README.md
